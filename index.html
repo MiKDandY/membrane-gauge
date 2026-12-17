@@ -7,6 +7,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0e1116">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 :root{--bg:#0e1116;--panel:#171c24;--line:#2a3340;--tx:#e8edf3;--mut:#8b97a7;--acc:#ffd400;--cal:#3dd6f5;--ok:#3ecf7a;--bad:#ff5d5d}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -413,6 +416,7 @@ $('#bClear').addEventListener('click',e=>{
 window.addEventListener('resize',resize);
 new ResizeObserver(resize).observe(stage);
 applyLang();resize();setTab('snap');
+if('serviceWorker' in navigator){window.addEventListener('load',()=>{try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}})}
 })();
 </script>
 </body>
