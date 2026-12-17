@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Толщиномер мембраны по фото</title>
+<meta name="claude:search" content="Мобильный инструмент для измерения толщины тонкой плёнки или мембраны по фотографии с накладным микроскопным объективом. Пользователь загружает снимок среза, калибрует масштаб по эталону (например щупу 0,20 мм), ставит линию поперёк мембраны и видит толщину в мм и вердикт по допуску. Тёмный интерфейс, журнал замеров. Похоже на приложение для измерений по изображению вроде ImageJ.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+:root{--bg:#0e1116;--panel:#171c24;--line:#2a3340;--tx:#e8edf3;--mut:#8b97a7;--acc:#ffd400;--cal:#3dd6f5;--ok:#3ecf7a;--bad:#ff5d5d}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:15px/1.35 -apple-system,system-ui,Segoe UI,Roboto,sans-serif}
+#app{display:flex;flex-direction:column;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#tabs{display:flex;gap:4px;padding:8px;background:var(--panel);border-bottom:1px solid var(--line)}
+#tabs button{flex:1;padding:9px 4px;border:0;border-radius:8px;background:transparent;color:var(--mut);font-weight:600;font-size:13px;font-family:inherit}
+#tabs button.on{background:#27313f;color:var(--tx)}
+#stage{position:relative;flex:1 1 auto;min-height:36vh;background:#000;overflow:hidden;touch-action:none}
+#cv,#vid{position:absolute;inset:0;width:100%;height:100%}
+#vid{object-fit:contain;background:#000}
+#cv{touch-action:none}
+#empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:var(--mut)}
+#loupe{position:absolute;top:8px;width:110px;height:110px;border-radius:50%;border:2px solid var(--acc);display:none;pointer-events:none;background:#000}
+#toast{position:absolute;left:8px;right:8px;bottom:8px;padding:8px 10px;border-radius:8px;background:rgba(23,28,36,.92);color:var(--tx);font-size:13px;display:none}
+#panel{flex:0 0 auto;max-height:46dvh;overflow:auto;background:var(--panel);border-top:1px solid var(--line);padding:10px 12px 12px}
+.pane{display:none}.pane.on{display:block}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
+label{color:var(--mut);font-size:12px;display:block;margin-bottom:2px}
+input,select{width:100%;padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:#0e1116;color:var(--tx);font-size:16px;font-family:inherit}
+.col{flex:1 1 0;min-width:90px}
+.btn{padding:11px 14px;border-radius:10px;border:0;background:#2b3644;color:var(--tx);font-weight:600;font-size:14px;font-family:inherit;flex:1 1 auto}
+.btn.p{background:var(--acc);color:#111}
+.btn.s{flex:0 0 auto;padding:11px 12px}
+.hint{color:var(--mut);font-size:12.5px;margin:4px 0}
+#big{font-size:34px;font-weight:700;letter-spacing:.5px}
+#verdict{font-weight:700;padding:3px 10px;border-radius:99px;font-size:13px;background:#27313f}
+#verdict.ok{background:rgba(62,207,122,.18);color:var(--ok)}#verdict.bad{background:rgba(255,93,93,.18);color:var(--bad)}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 4px;border-bottom:1px solid var(--line);text-align:left}th{color:var(--mut);font-weight:600}
+.g{color:var(--ok)}.r{color:var(--bad)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="tabs">
+    <button data-t="snap" class="on">Снимок</button>
+    <button data-t="cal">Калибровка</button>
+    <button data-t="meas">Замер</button>
+    <button data-t="log">Журнал</button>
+  </div>
+  <div id="stage">
+    <video id="vid" playsinline muted autoplay style="display:none"></video>
+    <canvas id="cv"></canvas>
+    <div id="empty">Сделайте фото среза мембраны через накладной объектив и загрузите его на вкладке «Снимок».</div>
+    <canvas id="loupe" width="220" height="220"></canvas>
+    <div id="toast"></div>
+  </div>
+  <div id="panel">
+    <div class="pane on" id="p-snap">
+      <div class="row">
+        <button class="btn p" id="bFile">Фото: снять или выбрать</button>
+        <button class="btn" id="bCam">Живая камера</button>
+      </div>
+      <div class="row" id="camRow" style="display:none">
+        <div class="col"><label>Камера</label><select id="camSel"></select></div>
+        <button class="btn s p" id="bFreeze">Заморозить</button>
+      </div>
+      <input type="file" id="file" accept="image/*" style="display:none">
+      <p class="hint">Проще и точнее всего снять фото через штатную камеру iPhone и выбрать его здесь: так берётся полное разрешение. Живая камера работает, только если страница открыта отдельно по HTTPS (не внутри Claude).</p>
+    </div>
+
+    <div class="pane" id="p-cal">
+      <div class="row">
+        <div class="col"><label>Эталон (щуп / проволока), мм</label><input id="refMm" type="number" inputmode="decimal" step="0.001" value="0.200"></div>
+        <div class="col"><label>Объектив / заметка</label><input id="lensName" type="text" placeholder="например, 100×"></div>
+      </div>
+      <p class="hint">Снимите эталон при тех же настройках, что и мембрану. Растяните линию поперёк эталона от края до края (кончики-засечки должны лечь на его кромки). Два пальца — зум, один — сдвиг.</p>
+      <div class="row"><button class="btn p" id="bCal">Сохранить калибровку</button></div>
+      <p class="hint" id="calInfo"></p>
+    </div>
+
+    <div class="pane" id="p-meas">
+      <div class="row" style="justify-content:space-between">
+        <div id="big">— мм</div><div id="verdict">нет замера</div>
+      </div>
+      <p class="hint" id="measInfo"></p>
+      <div class="row">
+        <div class="col"><label>Допуск от, мм</label><input id="tolMin" type="number" inputmode="decimal" step="0.001" value="0.160"></div>
+        <div class="col"><label>до, мм</label><input id="tolMax" type="number" inputmode="decimal" step="0.001" value="0.200"></div>
+        <div class="col"><label>Образец №</label><input id="sid" type="text" placeholder="напр. 12"></div>
+      </div>
+      <div class="row"><button class="btn p" id="bSave">Записать замер</button><button class="btn" id="bPng">Снимок с замером</button></div>
+      <p class="hint">Линию ставьте строго поперёк мембраны, засечки по её краям. Для точности увеличьте зум.</p>
+    </div>
+
+    <div class="pane" id="p-log">
+      <div class="row"><button class="btn" id="bCopy">Копировать CSV</button><button class="btn" id="bClear">Очистить</button></div>
+      <div id="logBox"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+const $=s=>document.querySelector(s);
+const stage=$('#stage'),cv=$('#cv'),ctx=cv.getContext('2d'),vid=$('#vid'),loupe=$('#loupe'),lctx=loupe.getContext('2d');
+const mem={};
+function sget(k){let v=null;try{v=JSON.parse(localStorage.getItem(k))}catch(e){}return v==null?(mem[k]==null?null:mem[k]):v}
+function sset(k,v){mem[k]=v;try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+
+let frame=null,fw=0,fh=0,srcType='photo',stream=null,live=false,tab='snap',fileUrl=null;
+let view={s:1,tx:0,ty:0},dpr=window.devicePixelRatio||1,fitS=1;
+const lines={cal:null,meas:null};
+let drag=null,pinch=null,last=null;const ptrs=new Map();
+let toastT=0;
+
+function toast(m,ms){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>t.style.display='none',ms||3500)}
+
+/* ---------- view ---------- */
+function resize(){const r=stage.getBoundingClientRect();dpr=window.devicePixelRatio||1;cv.width=Math.max(1,Math.round(r.width*dpr));cv.height=Math.max(1,Math.round(r.height*dpr));if(frame)fit();draw()}
+function fit(){const W=stage.clientWidth,H=stage.clientHeight;fitS=Math.min(W/fw,H/fh);view.s=fitS;view.tx=(W-fw*fitS)/2;view.ty=(H-fh*fitS)/2}
+const toScr=p=>({x:p.x*view.s+view.tx,y:p.y*view.s+view.ty});
+const toImg=(x,y)=>({x:(x-view.tx)/view.s,y:(y-view.ty)/view.s});
+
+/* ---------- drawing ---------- */
+function activeLine(){return tab==='cal'?lines.cal:tab==='meas'?lines.meas:null}
+function lineColor(){return tab==='cal'?'#3dd6f5':'#ffd400'}
+function len(L){return Math.hypot(L.b.x-L.a.x,L.b.y-L.a.y)}
+function mmPerPx(){const c=sget('tm_cal_'+srcType);if(!c||!fw)return null;return c.fovMm/fw}
+function drawLineOn(c,L,col,toS,tick,rad){
+  const a=toS(L.a),b=toS(L.b);c.save();c.lineWidth=1;c.strokeStyle=col;c.shadowColor='rgba(0,0,0,.9)';c.shadowBlur=2;
+  c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke();
+  const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,nx=-dy/d,ny=dx/d;
+  c.beginPath();for(const p of [a,b]){c.moveTo(p.x-nx*tick,p.y-ny*tick);c.lineTo(p.x+nx*tick,p.y+ny*tick)}c.stroke();
+  if(rad){c.lineWidth=1.5;for(const p of [a,b]){c.beginPath();c.arc(p.x,p.y,rad,0,6.2832);c.stroke()}}
+  c.restore();
+}
+function draw(){
+  const W=stage.clientWidth,H=stage.clientHeight;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+  if(!frame)return;
+  ctx.imageSmoothingEnabled=view.s<2;ctx.imageSmoothingQuality='high';
+  ctx.drawImage(frame,view.tx,view.ty,fw*view.s,fh*view.s);
+  const L=activeLine();if(!L)return;
+  drawLineOn(ctx,L,lineColor(),toScr,16,9);
+  const px=len(L);let txt=px.toFixed(1)+' px';
+  if(tab==='meas'){const k=mmPerPx();if(k)txt=(px*k).toFixed(3)+' мм'}
+  const m=toScr({x:(L.a.x+L.b.x)/2,y:(L.a.y+L.b.y)/2});
+  ctx.font='600 13px -apple-system,system-ui,sans-serif';ctx.fillStyle=lineColor();ctx.shadowColor='#000';ctx.shadowBlur=3;ctx.fillText(txt,m.x+12,m.y-14);ctx.shadowBlur=0;
+}
+function drawLoupe(pt,L,x){
+  const R=loupe.width,side=R/(Math.max(view.s,0.2)*3);
+  lctx.imageSmoothingEnabled=false;lctx.fillStyle='#000';lctx.fillRect(0,0,R,R);
+  lctx.drawImage(frame,pt.x-side/2,pt.y-side/2,side,side,0,0,R,R);
+  const k=R/side;drawLineOn(lctx,L,lineColor(),p=>({x:(p.x-pt.x)*k+R/2,y:(p.y-pt.y)*k+R/2}),40,0);
+  lctx.strokeStyle='rgba(255,255,255,.6)';lctx.lineWidth=1;lctx.beginPath();lctx.moveTo(R/2-8,R/2);lctx.lineTo(R/2+8,R/2);lctx.moveTo(R/2,R/2-8);lctx.lineTo(R/2,R/2+8);lctx.stroke();
+  loupe.style.display='block';loupe.style.left=x<stage.clientWidth/2?'auto':'8px';loupe.style.right=x<stage.clientWidth/2?'8px':'auto';
+}
+
+/* ---------- pointer ---------- */
+function pos(e){const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
+cv.addEventListener('pointerdown',e=>{
+  if(!frame)return;cv.setPointerCapture(e.pointerId);const p=pos(e);ptrs.set(e.pointerId,p);
+  if(ptrs.size===1){
+    drag=null;const L=activeLine();
+    if(L){let best=40,bi=null;['a','b'].forEach(i=>{const s=toScr(L[i]),d=Math.hypot(s.x-p.x,s.y-p.y);if(d<best){best=d;bi=i}});if(bi)drag={L,i:bi}}
+    last=p;
+  }else if(ptrs.size===2){
+    drag=null;loupe.style.display='none';
+    const [a,b]=[...ptrs.values()];const c={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+    pinch={d0:Math.hypot(a.x-b.x,a.y-b.y)||1,s0:view.s,ip:toImg(c.x,c.y)};
+  }
+});
+cv.addEventListener('pointermove',e=>{
+  if(!ptrs.has(e.pointerId))return;const p=pos(e);ptrs.set(e.pointerId,p);
+  if(ptrs.size>=2&&pinch){
+    const [a,b]=[...ptrs.values()];const c={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+    const d=Math.hypot(a.x-b.x,a.y-b.y)||1;view.s=Math.min(60,Math.max(fitS*0.8,pinch.s0*d/pinch.d0));
+    view.tx=c.x-pinch.ip.x*view.s;view.ty=c.y-pinch.ip.y*view.s;draw();
+  }else if(drag){
+    const q=toImg(p.x,p.y);q.x=Math.min(fw,Math.max(0,q.x));q.y=Math.min(fh,Math.max(0,q.y));drag.L[drag.i]=q;draw();drawLoupe(q,drag.L,p.x);refresh();
+  }else if(last){
+    view.tx+=p.x-last.x;view.ty+=p.y-last.y;last=p;draw();
+  }
+});
+function up(e){ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(ptrs.size===0){drag=null;last=null;loupe.style.display='none'}else if(ptrs.size===1){last=[...ptrs.values()][0]}}
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{if(!frame)return;e.preventDefault();const p=pos(e),ip=toImg(p.x,p.y),f=Math.exp(-e.deltaY*0.0015);view.s=Math.min(60,Math.max(fitS*0.8,view.s*f));view.tx=p.x-ip.x*view.s;view.ty=p.y-ip.y*view.s;draw()},{passive:false});
+
+/* ---------- tabs / state ---------- */
+function newLines(){const y=fh/2;lines.cal={a:{x:fw*.42,y},b:{x:fw*.58,y}};lines.meas={a:{x:fw*.42,y},b:{x:fw*.58,y}}}
+function setTab(t){
+  tab=t;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t));
+  const showVid=live&&t==='snap';vid.style.display=showVid?'block':'none';cv.style.display=showVid?'none':'block';
+  $('#empty').style.display=(!frame&&!showVid)?'flex':'none';
+  if(t==='log')renderLog();refresh();draw();
+}
+document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.t)));
+
+function setFrame(f,w,h,type){
+  frame=f;fw=w;fh=h;srcType=type;newLines();fit();
+  const has=!!sget('tm_cal_'+srcType);setTab(has?'meas':'cal');
+  toast(has?'Снимок загружен. Ставьте линию поперёк мембраны.':'Сначала калибровка: снимите эталон и растяните линию поперёк него.',5000);
+}
+
+/* ---------- source: file ---------- */
+$('#bFile').addEventListener('click',()=>$('#file').click());
+$('#file').addEventListener('change',e=>{
+  const f=e.target.files&&e.target.files[0];if(!f)return;
+  if(fileUrl)URL.revokeObjectURL(fileUrl);fileUrl=URL.createObjectURL(f);
+  const img=new Image();img.onload=()=>setFrame(img,img.naturalWidth,img.naturalHeight,'photo');img.onerror=()=>toast('Не удалось открыть изображение.');img.src=fileUrl;
+  e.target.value='';
+});
+
+/* ---------- source: live camera ---------- */
+async function listCams(){
+  try{const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');const sel=$('#camSel');const cur=stream&&stream.getVideoTracks()[0]&&stream.getVideoTracks()[0].getSettings().deviceId;
+    sel.innerHTML='';ds.forEach((d,i)=>{const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||('Камера '+(i+1));if(d.deviceId===cur)o.selected=true;sel.appendChild(o)})}catch(e){}
+}
+async function startCam(id){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('Камера недоступна в этом окне. Используйте «Фото» или откройте страницу отдельно по HTTPS.',6000);return}
+  try{
+    if(stream)stream.getTracks().forEach(t=>t.stop());
+    const v=id?{deviceId:{exact:id},width:{ideal:3840},height:{ideal:2160}}:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2160}};
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:v});
+    vid.srcObject=stream;await vid.play();live=true;$('#camRow').style.display='flex';await listCams();setTab('snap');
+  }catch(e){toast('Камера недоступна: '+(e&&e.name||e)+'. Используйте «Фото» или откройте страницу отдельно по HTTPS.',6500)}
+}
+$('#bCam').addEventListener('click',()=>{if(stream&&live)setTab('snap');else startCam()});
+$('#camSel').addEventListener('change',e=>startCam(e.target.value));
+$('#bFreeze').addEventListener('click',()=>{
+  if(!live||!vid.videoWidth)return;const c=document.createElement('canvas');c.width=vid.videoWidth;c.height=vid.videoHeight;c.getContext('2d').drawImage(vid,0,0);
+  live=false;setFrame(c,c.width,c.height,'live');
+});
+
+/* ---------- calibration ---------- */
+function calInfo(){
+  const c=sget('tm_cal_'+srcType);const el=$('#calInfo');
+  if(!c){el.textContent='Калибровка для режима «'+(srcType==='live'?'живая камера':'фото')+'» не сохранена.';return}
+  el.textContent='Сохранено ('+(srcType==='live'?'живая камера':'фото')+(c.lens?', '+c.lens:'')+'): 1 px = '+(c.fovMm/ (c.w)*1000).toFixed(2)+' мкм, поле зрения '+c.fovMm.toFixed(2)+' мм.';
+}
+$('#bCal').addEventListener('click',()=>{
+  if(!frame||!lines.cal){toast('Сначала загрузите снимок эталона.');return}
+  const ref=parseFloat($('#refMm').value),px=len(lines.cal);
+  if(!(ref>0)){toast('Укажите толщину эталона в мм.');return}
+  if(px<8){toast('Линия слишком короткая. Растяните её поперёк эталона.');return}
+  const k=ref/px;sset('tm_cal_'+srcType,{fovMm:k*fw,w:fw,aspect:fw/fh,lens:$('#lensName').value.trim(),at:Date.now()});
+  calInfo();setTab('meas');toast('Калибровка сохранена: 1 px = '+(k*1000).toFixed(2)+' мкм.');
+});
+
+/* ---------- measure ---------- */
+function refresh(){
+  calInfo();
+  const big=$('#big'),v=$('#verdict'),info=$('#measInfo');
+  const k=mmPerPx();
+  if(!frame||!lines.meas||!k){big.textContent='— мм';v.textContent=k?'нет замера':'нет калибровки';v.className='';info.textContent='';return}
+  const c=sget('tm_cal_'+srcType);let warn='';
+  if(c&&Math.abs(c.aspect-fw/fh)/c.aspect>0.02)warn=' Формат кадра отличается от калибровочного: перекалибруйте.';
+  const mm=len(lines.meas)*k,lo=parseFloat($('#tolMin').value),hi=parseFloat($('#tolMax').value);
+  big.textContent=mm.toFixed(3)+' мм';
+  let cls='',txt='';if(lo<=hi){if(mm<lo){cls='bad';txt='Тоньше допуска'}else if(mm>hi){cls='bad';txt='Толще допуска'}else{cls='ok';txt='В допуске'}}else txt='Проверьте допуск';
+  v.textContent=txt;v.className=cls;
+  info.textContent='1 px = '+(k*1000).toFixed(2)+' мкм (сдвиг края на 1 px меняет результат на эту величину).'+warn;
+}
+['tolMin','tolMax'].forEach(id=>$('#'+id).addEventListener('input',()=>{sset('tm_tol',[$('#tolMin').value,$('#tolMax').value]);refresh()}));
+{const t=sget('tm_tol');if(t){$('#tolMin').value=t[0];$('#tolMax').value=t[1]}}
+
+function currentResult(){const k=mmPerPx();if(!frame||!lines.meas||!k)return null;const mm=len(lines.meas)*k,lo=parseFloat($('#tolMin').value),hi=parseFloat($('#tolMax').value);return{mm,status:mm<lo?'тоньше':mm>hi?'толще':'в допуске',lo,hi}}
+$('#bSave').addEventListener('click',()=>{
+  const r=currentResult();if(!r){toast('Нет замера: нужна калибровка и снимок.');return}
+  const log=sget('tm_log')||[];log.push({t:Date.now(),id:$('#sid').value.trim(),mm:+r.mm.toFixed(4),st:r.status,src:srcType});sset('tm_log',log);
+  toast('Записано: '+r.mm.toFixed(3)+' мм ('+r.status+').');
+});
+
+$('#bPng').addEventListener('click',()=>{
+  const r=currentResult();if(!r){toast('Нет замера.');return}
+  const w=Math.min(fw,2400),k=w/fw,h=Math.round(fh*k),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');
+  x.drawImage(frame,0,0,w,h);
+  drawLineOn(x,lines.meas,'#ffd400',p=>({x:p.x*k,y:p.y*k}),Math.max(14,w/80),0);
+  const fs=Math.max(18,Math.round(w/38));x.font='700 '+fs+'px -apple-system,sans-serif';
+  const s=(($('#sid').value.trim()?('№'+$('#sid').value.trim()+'  '):'')+r.mm.toFixed(3)+' мм  ('+r.status+', допуск '+r.lo+'–'+r.hi+')  '+new Date().toLocaleString());
+  x.fillStyle='rgba(0,0,0,.65)';x.fillRect(0,h-fs*1.9,w,fs*1.9);x.fillStyle='#fff';x.fillText(s,fs*.6,h-fs*.6);
+  c.toBlob(async b=>{
+    if(!b){toast('Не удалось создать изображение.');return}
+    try{const f=new File([b],'membrane.png',{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){}
+    const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download='membrane.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
+    toast('Если файл не скачался, сделайте скриншот экрана замера.',5000);
+  },'image/png');
+});
+
+/* ---------- log ---------- */
+function renderLog(){
+  const log=sget('tm_log')||[];const box=$('#logBox');
+  if(!log.length){box.innerHTML='<p class="hint">Пока нет записей.</p>';return}
+  let h='<table><tr><th>Время</th><th>№</th><th>мм</th><th>Итог</th></tr>';
+  log.slice().reverse().forEach(e=>{const d=new Date(e.t);h+='<tr><td>'+d.toLocaleDateString()+' '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'</td><td>'+esc(e.id)+'</td><td>'+e.mm.toFixed(3)+'</td><td class="'+(e.st==='в допуске'?'g':'r')+'">'+e.st+'</td></tr>'});
+  box.innerHTML=h+'</table>';
+}
+function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+$('#bCopy').addEventListener('click',async()=>{
+  const log=sget('tm_log')||[];if(!log.length){toast('Журнал пуст.');return}
+  const csv='Дата,Образец,Толщина мм,Итог,Источник\n'+log.map(e=>[new Date(e.t).toISOString().replace('T',' ').slice(0,19),'"'+String(e.id).replace(/"/g,'""')+'"',e.mm,e.st,e.src].join(',')).join('\n');
+  try{await navigator.clipboard.writeText(csv);toast('CSV скопирован.')}catch(e){toast('Не удалось скопировать. Выделите таблицу вручную.')}
+});
+let clearArm=0;
+$('#bClear').addEventListener('click',e=>{
+  if(Date.now()-clearArm<3500){sset('tm_log',[]);renderLog();e.target.textContent='Очистить';clearArm=0;return}
+  clearArm=Date.now();e.target.textContent='Точно очистить?';setTimeout(()=>{if(Date.now()-clearArm>=3400)e.target.textContent='Очистить'},3600);
+});
+
+window.addEventListener('resize',resize);
+new ResizeObserver(resize).observe(stage);
+resize();setTab('snap');
+})();
+</script>
+</body>
+</html>
