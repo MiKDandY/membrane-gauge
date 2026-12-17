@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Толщиномер мембраны по фото</title>
-<meta name="claude:search" content="Мобильный инструмент для измерения толщины тонкой плёнки или мембраны по фотографии с накладным микроскопным объективом. Пользователь загружает снимок среза, калибрует масштаб по эталону (например щупу 0,20 мм), ставит линию поперёк мембраны и видит толщину в мм и вердикт по допуску. Тёмный интерфейс, журнал замеров. Похоже на приложение для измерений по изображению вроде ImageJ.">
+<meta name="claude:search" content="Мобильный инструмент для измерения толщины тонкой плёнки или мембраны по фотографии с накладным микроскопным объективом. Пользователь загружает снимок среза, калибрует масштаб по эталону (например щупу 0,20 мм), ставит линию поперёк мембраны и видит толщину в мм и вердикт по допуску. Интерфейс на русском и английском, тёмная тема, журнал замеров. Похоже на приложение для измерений по изображению вроде ImageJ.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,11 +15,14 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:15px/1.
 #tabs{display:flex;gap:4px;padding:8px;background:var(--panel);border-bottom:1px solid var(--line)}
 #tabs button{flex:1;padding:9px 4px;border:0;border-radius:8px;background:transparent;color:var(--mut);font-weight:600;font-size:13px;font-family:inherit}
 #tabs button.on{background:#27313f;color:var(--tx)}
+#tabs button#bLang{flex:0 0 auto;padding:9px 10px;border:1px solid var(--line);color:var(--tx)}
 #stage{position:relative;flex:1 1 auto;min-height:36vh;background:#000;overflow:hidden;touch-action:none}
 #cv,#vid{position:absolute;inset:0;width:100%;height:100%}
 #vid{object-fit:contain;background:#000}
 #cv{touch-action:none}
 #empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:var(--mut)}
+#badge{position:absolute;left:8px;top:8px;padding:4px 8px;border-radius:8px;background:rgba(14,17,22,.78);font-size:12px;color:var(--tx);pointer-events:none;display:none;max-width:70%}
+#badge.warn{color:var(--bad)}
 #loupe{position:absolute;top:8px;width:110px;height:110px;border-radius:50%;border:2px solid var(--acc);display:none;pointer-events:none;background:#000}
 #toast{position:absolute;left:8px;right:8px;bottom:8px;padding:8px 10px;border-radius:8px;background:rgba(23,28,36,.92);color:var(--tx);font-size:13px;display:none}
 #panel{flex:0 0 auto;max-height:46dvh;overflow:auto;background:var(--panel);border-top:1px solid var(--line);padding:10px 12px 12px}
@@ -43,58 +46,60 @@ table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:5px 4px;b
 <body>
 <div id="app">
   <div id="tabs">
-    <button data-t="snap" class="on">Снимок</button>
-    <button data-t="cal">Калибровка</button>
-    <button data-t="meas">Замер</button>
-    <button data-t="log">Журнал</button>
+    <button data-t="snap" class="on" data-i18n="tSnap">Снимок</button>
+    <button data-t="cal" data-i18n="tCal">Калибровка</button>
+    <button data-t="meas" data-i18n="tMeas">Замер</button>
+    <button data-t="log" data-i18n="tLog">Журнал</button>
+    <button id="bLang" aria-label="Language">EN</button>
   </div>
   <div id="stage">
     <video id="vid" playsinline muted autoplay style="display:none"></video>
     <canvas id="cv"></canvas>
-    <div id="empty">Сделайте фото среза мембраны через накладной объектив и загрузите его на вкладке «Снимок».</div>
+    <div id="empty" data-i18n="empty"></div>
+    <div id="badge"></div>
     <canvas id="loupe" width="220" height="220"></canvas>
     <div id="toast"></div>
   </div>
   <div id="panel">
     <div class="pane on" id="p-snap">
       <div class="row">
-        <button class="btn p" id="bFile">Фото: снять или выбрать</button>
-        <button class="btn" id="bCam">Живая камера</button>
+        <button class="btn p" id="bFile" data-i18n="bFile"></button>
+        <button class="btn" id="bCam" data-i18n="bCam"></button>
       </div>
       <div class="row" id="camRow" style="display:none">
-        <div class="col"><label>Камера</label><select id="camSel"></select></div>
-        <button class="btn s p" id="bFreeze">Заморозить</button>
+        <div class="col"><label data-i18n="camLabel"></label><select id="camSel"></select></div>
+        <button class="btn s p" id="bFreeze" data-i18n="bFreeze"></button>
       </div>
       <input type="file" id="file" accept="image/*" style="display:none">
-      <p class="hint">Проще и точнее всего снять фото через штатную камеру iPhone и выбрать его здесь: так берётся полное разрешение. Живая камера работает, только если страница открыта отдельно по HTTPS (не внутри Claude).</p>
+      <p class="hint" data-i18n="snapHint"></p>
     </div>
 
     <div class="pane" id="p-cal">
       <div class="row">
-        <div class="col"><label>Эталон (щуп / проволока), мм</label><input id="refMm" type="number" inputmode="decimal" step="0.001" value="0.200"></div>
-        <div class="col"><label>Объектив / заметка</label><input id="lensName" type="text" placeholder="например, 100×"></div>
+        <div class="col"><label data-i18n="refLabel"></label><input id="refMm" type="number" inputmode="decimal" step="0.001" value="0.200"></div>
+        <div class="col"><label data-i18n="lensLabel"></label><input id="lensName" type="text" data-i18n-ph="lensPh"></div>
       </div>
-      <p class="hint">Снимите эталон при тех же настройках, что и мембрану. Растяните линию поперёк эталона от края до края (кончики-засечки должны лечь на его кромки). Два пальца — зум, один — сдвиг.</p>
-      <div class="row"><button class="btn p" id="bCal">Сохранить калибровку</button></div>
+      <p class="hint" data-i18n="calHint"></p>
+      <div class="row"><button class="btn p" id="bCal" data-i18n="bCal"></button><button class="btn s newShot" data-i18n="bNew"></button></div>
       <p class="hint" id="calInfo"></p>
     </div>
 
     <div class="pane" id="p-meas">
       <div class="row" style="justify-content:space-between">
-        <div id="big">— мм</div><div id="verdict">нет замера</div>
+        <div id="big">— мм</div><div id="verdict"></div>
       </div>
       <p class="hint" id="measInfo"></p>
       <div class="row">
-        <div class="col"><label>Допуск от, мм</label><input id="tolMin" type="number" inputmode="decimal" step="0.001" value="0.160"></div>
-        <div class="col"><label>до, мм</label><input id="tolMax" type="number" inputmode="decimal" step="0.001" value="0.200"></div>
-        <div class="col"><label>Образец №</label><input id="sid" type="text" placeholder="напр. 12"></div>
+        <div class="col"><label data-i18n="tolMinL"></label><input id="tolMin" type="number" inputmode="decimal" step="0.001" value="0.160"></div>
+        <div class="col"><label data-i18n="tolMaxL"></label><input id="tolMax" type="number" inputmode="decimal" step="0.001" value="0.200"></div>
+        <div class="col"><label data-i18n="sidLabel"></label><input id="sid" type="text" data-i18n-ph="sidPh"></div>
       </div>
-      <div class="row"><button class="btn p" id="bSave">Записать замер</button><button class="btn" id="bPng">Снимок с замером</button></div>
-      <p class="hint">Линию ставьте строго поперёк мембраны, засечки по её краям. Для точности увеличьте зум.</p>
+      <div class="row"><button class="btn p" id="bSave" data-i18n="bSave"></button><button class="btn" id="bPng" data-i18n="bPng"></button><button class="btn s newShot" data-i18n="bNew"></button></div>
+      <p class="hint" data-i18n="measHint"></p>
     </div>
 
     <div class="pane" id="p-log">
-      <div class="row"><button class="btn" id="bCopy">Копировать CSV</button><button class="btn" id="bClear">Очистить</button></div>
+      <div class="row"><button class="btn" id="bCopy" data-i18n="bCopy"></button><button class="btn" id="bClear"></button></div>
       <div id="logBox"></div>
     </div>
   </div>
@@ -109,13 +114,99 @@ const mem={};
 function sget(k){let v=null;try{v=JSON.parse(localStorage.getItem(k))}catch(e){}return v==null?(mem[k]==null?null:mem[k]):v}
 function sset(k,v){mem[k]=v;try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 
-let frame=null,fw=0,fh=0,srcType='photo',stream=null,live=false,tab='snap',fileUrl=null;
+/* ---------- i18n ---------- */
+const I18N={
+ru:{
+ title:'Толщиномер мембраны по фото',
+ tSnap:'Снимок',tCal:'Калибровка',tMeas:'Замер',tLog:'Журнал',
+ empty:'Сделайте фото среза мембраны через накладной объектив и загрузите его на вкладке «Снимок».',
+ bFile:'Фото: снять или выбрать',bCam:'Живая камера',camLabel:'Камера',bFreeze:'Заморозить',
+ snapHint:'Фото из штатной камеры iPhone имеет полное разрешение и обычно чётче кадра живой камеры. Калибровка хранится отдельно для каждого режима.',
+ refLabel:'Эталон (щуп / проволока), мм',lensLabel:'Объектив / заметка',lensPh:'например, 100×',
+ calHint:'Снимите эталон при тех же настройках, что и мембрану. Растяните линию поперёк эталона от края до края (кончики-засечки должны лечь на его кромки). Два пальца — зум, один — сдвиг.',
+ bCal:'Сохранить калибровку',bNew:'Новый снимок',
+ tolMinL:'Допуск от, мм',tolMaxL:'до, мм',sidLabel:'Образец №',sidPh:'напр. 12',
+ bSave:'Записать замер',bPng:'Снимок с замером',
+ measHint:'Линию ставьте строго поперёк мембраны, засечки по её краям. Для точности увеличьте зум.',
+ bCopy:'Копировать CSV',bClear:'Очистить',bClearSure:'Точно очистить?',logEmpty:'Пока нет записей.',
+ thTime:'Время',thId:'№',thMm:'мм',thRes:'Итог',
+ unitMm:'мм',unitUm:'мкм',
+ vNone:'нет замера',vNoCal:'нет калибровки',vOk:'В допуске',vThin:'Тоньше допуска',vThick:'Толще допуска',vTol:'Проверьте допуск',
+ sOk:'в допуске',sThin:'тоньше',sThick:'толще',
+ modePhoto:'фото',modeLive:'живая камера',
+ noCalBadge:'нет калибровки',
+ tImgLoaded:'Снимок загружен. Ставьте линию поперёк мембраны.',
+ tNeedCal:'Сначала калибровка: снимите эталон и растяните линию поперёк него.',
+ tImgFail:'Не удалось открыть изображение.',
+ tCamBlocked:'Камера недоступна в этом окне. Используйте «Фото» или откройте страницу отдельно по HTTPS.',
+ tCamErr:'Камера недоступна: {0}. Используйте «Фото» или откройте страницу отдельно по HTTPS.',
+ tRefMm:'Укажите толщину эталона в мм.',tShort:'Линия слишком короткая. Растяните её поперёк эталона.',
+ tNoFrame:'Сначала загрузите снимок эталона.',tCalSaved:'Калибровка сохранена: 1 px = {0} мкм.',
+ tNoMeas:'Нет замера: нужна калибровка и снимок.',tSaved:'Записано: {0} мм ({1}).',
+ tPngFail:'Не удалось создать изображение.',tPngFallback:'Если файл не скачался, сделайте скриншот экрана замера.',
+ tCsv:'CSV скопирован.',tLogEmpty:'Журнал пуст.',tCopyFail:'Не удалось скопировать. Выделите таблицу вручную.',
+ ciNone:'Калибровка для режима «{0}» не сохранена.',
+ ciSaved:'Сохранено ({0}{1}): 1 px = {2} мкм, поле зрения {3} мм.',
+ miPx:'1 px = {0} мкм (сдвиг края на 1 px меняет результат на эту величину).',
+ miAspect:' Формат кадра отличается от калибровочного: перекалибруйте.',
+ tolLabel:'допуск',
+ csvHead:'Дата,Образец,Толщина мм,Итог,Режим'
+},
+en:{
+ title:'Membrane thickness gauge',
+ tSnap:'Photo',tCal:'Calibrate',tMeas:'Measure',tLog:'Log',
+ empty:'Take a photo of the membrane cross-section through the clip-on lens and load it on the “Photo” tab.',
+ bFile:'Photo: take or choose',bCam:'Live camera',camLabel:'Camera',bFreeze:'Freeze',
+ snapHint:'A photo from the iPhone Camera app has full resolution and is usually sharper than a live frame. Calibration is stored separately for each mode.',
+ refLabel:'Reference (feeler gauge / wire), mm',lensLabel:'Lens / note',lensPh:'e.g. 100×',
+ calHint:'Shoot the reference with the same setup as the membrane. Stretch the line across the reference from edge to edge (the end ticks must sit on its edges). Two fingers zoom, one finger pans.',
+ bCal:'Save calibration',bNew:'New photo',
+ tolMinL:'Tolerance from, mm',tolMaxL:'to, mm',sidLabel:'Sample no.',sidPh:'e.g. 12',
+ bSave:'Save measurement',bPng:'Annotated image',
+ measHint:'Place the line square across the membrane, with the ticks on its edges. Zoom in for accuracy.',
+ bCopy:'Copy CSV',bClear:'Clear',bClearSure:'Really clear?',logEmpty:'No entries yet.',
+ thTime:'Time',thId:'No.',thMm:'mm',thRes:'Result',
+ unitMm:'mm',unitUm:'µm',
+ vNone:'no measurement',vNoCal:'not calibrated',vOk:'In tolerance',vThin:'Too thin',vThick:'Too thick',vTol:'Check tolerance',
+ sOk:'in tolerance',sThin:'too thin',sThick:'too thick',
+ modePhoto:'photo',modeLive:'live camera',
+ noCalBadge:'not calibrated',
+ tImgLoaded:'Image loaded. Place the line across the membrane.',
+ tNeedCal:'Calibrate first: shoot the reference and stretch the line across it.',
+ tImgFail:'Could not open the image.',
+ tCamBlocked:'Camera is not available in this window. Use “Photo” or open the page on its own over HTTPS.',
+ tCamErr:'Camera unavailable: {0}. Use “Photo” or open the page on its own over HTTPS.',
+ tRefMm:'Enter the reference thickness in mm.',tShort:'The line is too short. Stretch it across the reference.',
+ tNoFrame:'Load an image of the reference first.',tCalSaved:'Calibration saved: 1 px = {0} µm.',
+ tNoMeas:'No measurement: a calibration and an image are needed.',tSaved:'Saved: {0} mm ({1}).',
+ tPngFail:'Could not create the image.',tPngFallback:'If the file did not download, take a screenshot of the measure screen.',
+ tCsv:'CSV copied.',tLogEmpty:'The log is empty.',tCopyFail:'Could not copy. Select the table manually.',
+ ciNone:'No calibration saved for “{0}” mode.',
+ ciSaved:'Saved ({0}{1}): 1 px = {2} µm, field of view {3} mm.',
+ miPx:'1 px = {0} µm (moving an edge by 1 px changes the result by this much).',
+ miAspect:' The frame format differs from the calibration: recalibrate.',
+ tolLabel:'tolerance',
+ csvHead:'Date,Sample,Thickness mm,Result,Mode'
+}};
+let lang=sget('tm_lang');
+if(lang!=='ru'&&lang!=='en')lang=((navigator.language||'').toLowerCase().indexOf('ru')===0)?'ru':'en';
+function t(k){let s=(I18N[lang]&&I18N[lang][k]);if(s==null)s=I18N.ru[k]||k;for(let i=1;i<arguments.length;i++)s=s.split('{'+(i-1)+'}').join(arguments[i]);return s}
+function applyLang(){
+  document.documentElement.lang=lang;document.title=t('title');$('#bLang').textContent=lang==='ru'?'EN':'RU';
+  document.querySelectorAll('[data-i18n]').forEach(e=>{e.textContent=t(e.dataset.i18n)});
+  document.querySelectorAll('[data-i18n-ph]').forEach(e=>{e.placeholder=t(e.dataset.i18nPh)});
+  $('#bClear').textContent=t('bClear');clearArm=0;
+  calInfo();refresh();renderLog();draw();
+}
+function modeName(m){return t(m==='live'?'modeLive':'modePhoto')}
+
+let frame=null,fw=0,fh=0,srcType='photo',stream=null,live=false,tab='snap',fileUrl=null,clearArm=0;
 let view={s:1,tx:0,ty:0},dpr=window.devicePixelRatio||1,fitS=1;
 const lines={cal:null,meas:null};
 let drag=null,pinch=null,last=null;const ptrs=new Map();
 let toastT=0;
 
-function toast(m,ms){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>t.style.display='none',ms||3500)}
+function toast(m,ms){const el=$('#toast');el.textContent=m;el.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>el.style.display='none',ms||3500)}
 
 /* ---------- view ---------- */
 function resize(){const r=stage.getBoundingClientRect();dpr=window.devicePixelRatio||1;cv.width=Math.max(1,Math.round(r.width*dpr));cv.height=Math.max(1,Math.round(r.height*dpr));if(frame)fit();draw()}
@@ -144,7 +235,7 @@ function draw(){
   const L=activeLine();if(!L)return;
   drawLineOn(ctx,L,lineColor(),toScr,16,9);
   const px=len(L);let txt=px.toFixed(1)+' px';
-  if(tab==='meas'){const k=mmPerPx();if(k)txt=(px*k).toFixed(3)+' мм'}
+  if(tab==='meas'){const k=mmPerPx();if(k)txt=(px*k).toFixed(3)+' '+t('unitMm')}
   const m=toScr({x:(L.a.x+L.b.x)/2,y:(L.a.y+L.b.y)/2});
   ctx.font='600 13px -apple-system,system-ui,sans-serif';ctx.fillStyle=lineColor();ctx.shadowColor='#000';ctx.shadowBlur=3;ctx.fillText(txt,m.x+12,m.y-14);ctx.shadowBlur=0;
 }
@@ -189,45 +280,51 @@ cv.addEventListener('wheel',e=>{if(!frame)return;e.preventDefault();const p=pos(
 
 /* ---------- tabs / state ---------- */
 function newLines(){const y=fh/2;lines.cal={a:{x:fw*.42,y},b:{x:fw*.58,y}};lines.meas={a:{x:fw*.42,y},b:{x:fw*.58,y}}}
-function setTab(t){
-  tab=t;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
-  document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t));
-  const showVid=live&&t==='snap';vid.style.display=showVid?'block':'none';cv.style.display=showVid?'none':'block';
+function setTab(tb){
+  tab=tb;document.querySelectorAll('#tabs button[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===tb));
+  document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+tb));
+  const showVid=live&&tb==='snap';vid.style.display=showVid?'block':'none';cv.style.display=showVid?'none':'block';
   $('#empty').style.display=(!frame&&!showVid)?'flex':'none';
-  if(t==='log')renderLog();refresh();draw();
+  if(tb==='log')renderLog();refresh();draw();
 }
-document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.t)));
+document.querySelectorAll('#tabs button[data-t]').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.t)));
+$('#bLang').addEventListener('click',()=>{lang=lang==='ru'?'en':'ru';sset('tm_lang',lang);applyLang()});
 
 function setFrame(f,w,h,type){
   frame=f;fw=w;fh=h;srcType=type;newLines();fit();
   const has=!!sget('tm_cal_'+srcType);setTab(has?'meas':'cal');
-  toast(has?'Снимок загружен. Ставьте линию поперёк мембраны.':'Сначала калибровка: снимите эталон и растяните линию поперёк него.',5000);
+  toast(has?t('tImgLoaded'):t('tNeedCal'),5000);
 }
+function newShot(){
+  if(stream&&stream.active){live=true;try{vid.play()}catch(e){}$('#camRow').style.display='flex'}
+  setTab('snap');
+}
+document.querySelectorAll('.newShot').forEach(b=>b.addEventListener('click',newShot));
 
 /* ---------- source: file ---------- */
 $('#bFile').addEventListener('click',()=>$('#file').click());
 $('#file').addEventListener('change',e=>{
   const f=e.target.files&&e.target.files[0];if(!f)return;
   if(fileUrl)URL.revokeObjectURL(fileUrl);fileUrl=URL.createObjectURL(f);
-  const img=new Image();img.onload=()=>setFrame(img,img.naturalWidth,img.naturalHeight,'photo');img.onerror=()=>toast('Не удалось открыть изображение.');img.src=fileUrl;
+  const img=new Image();img.onload=()=>setFrame(img,img.naturalWidth,img.naturalHeight,'photo');img.onerror=()=>toast(t('tImgFail'));img.src=fileUrl;
   e.target.value='';
 });
 
 /* ---------- source: live camera ---------- */
 async function listCams(){
-  try{const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');const sel=$('#camSel');const cur=stream&&stream.getVideoTracks()[0]&&stream.getVideoTracks()[0].getSettings().deviceId;
-    sel.innerHTML='';ds.forEach((d,i)=>{const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||('Камера '+(i+1));if(d.deviceId===cur)o.selected=true;sel.appendChild(o)})}catch(e){}
+  try{const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');const sel=$('#camSel');const tr=stream&&stream.getVideoTracks()[0];const cur=tr&&tr.getSettings().deviceId;
+    sel.innerHTML='';ds.forEach((d,i)=>{const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||('Camera '+(i+1));if(d.deviceId===cur)o.selected=true;sel.appendChild(o)})}catch(e){}
 }
 async function startCam(id){
-  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('Камера недоступна в этом окне. Используйте «Фото» или откройте страницу отдельно по HTTPS.',6000);return}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast(t('tCamBlocked'),6000);return}
   try{
-    if(stream)stream.getTracks().forEach(t=>t.stop());
+    if(stream)stream.getTracks().forEach(tr=>tr.stop());
     const v=id?{deviceId:{exact:id},width:{ideal:3840},height:{ideal:2160}}:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2160}};
     stream=await navigator.mediaDevices.getUserMedia({audio:false,video:v});
     vid.srcObject=stream;await vid.play();live=true;$('#camRow').style.display='flex';await listCams();setTab('snap');
-  }catch(e){toast('Камера недоступна: '+(e&&e.name||e)+'. Используйте «Фото» или откройте страницу отдельно по HTTPS.',6500)}
+  }catch(e){toast(t('tCamErr',(e&&e.name)||e),6500)}
 }
-$('#bCam').addEventListener('click',()=>{if(stream&&live)setTab('snap');else startCam()});
+$('#bCam').addEventListener('click',()=>{if(stream&&stream.active)newShot();else startCam()});
 $('#camSel').addEventListener('change',e=>startCam(e.target.value));
 $('#bFreeze').addEventListener('click',()=>{
   if(!live||!vid.videoWidth)return;const c=document.createElement('canvas');c.width=vid.videoWidth;c.height=vid.videoHeight;c.getContext('2d').drawImage(vid,0,0);
@@ -237,81 +334,85 @@ $('#bFreeze').addEventListener('click',()=>{
 /* ---------- calibration ---------- */
 function calInfo(){
   const c=sget('tm_cal_'+srcType);const el=$('#calInfo');
-  if(!c){el.textContent='Калибровка для режима «'+(srcType==='live'?'живая камера':'фото')+'» не сохранена.';return}
-  el.textContent='Сохранено ('+(srcType==='live'?'живая камера':'фото')+(c.lens?', '+c.lens:'')+'): 1 px = '+(c.fovMm/ (c.w)*1000).toFixed(2)+' мкм, поле зрения '+c.fovMm.toFixed(2)+' мм.';
+  if(!c){el.textContent=t('ciNone',modeName(srcType));return}
+  el.textContent=t('ciSaved',modeName(srcType),c.lens?', '+c.lens:'',(c.fovMm/c.w*1000).toFixed(2),c.fovMm.toFixed(2));
 }
 $('#bCal').addEventListener('click',()=>{
-  if(!frame||!lines.cal){toast('Сначала загрузите снимок эталона.');return}
+  if(!frame||!lines.cal){toast(t('tNoFrame'));return}
   const ref=parseFloat($('#refMm').value),px=len(lines.cal);
-  if(!(ref>0)){toast('Укажите толщину эталона в мм.');return}
-  if(px<8){toast('Линия слишком короткая. Растяните её поперёк эталона.');return}
+  if(!(ref>0)){toast(t('tRefMm'));return}
+  if(px<8){toast(t('tShort'));return}
   const k=ref/px;sset('tm_cal_'+srcType,{fovMm:k*fw,w:fw,aspect:fw/fh,lens:$('#lensName').value.trim(),at:Date.now()});
-  calInfo();setTab('meas');toast('Калибровка сохранена: 1 px = '+(k*1000).toFixed(2)+' мкм.');
+  calInfo();setTab('meas');toast(t('tCalSaved',(k*1000).toFixed(2)));
 });
 
 /* ---------- measure ---------- */
+function statusOf(mm,lo,hi){return mm<lo?'thin':mm>hi?'thick':'ok'}
+function stText(code){const m={'в допуске':'ok','тоньше':'thin','толще':'thick'};const c=m[code]||code;return t(c==='ok'?'sOk':c==='thin'?'sThin':'sThick')}
+function stCode(code){const m={'в допуске':'ok','тоньше':'thin','толще':'thick'};return m[code]||code}
 function refresh(){
   calInfo();
-  const big=$('#big'),v=$('#verdict'),info=$('#measInfo');
+  const big=$('#big'),v=$('#verdict'),info=$('#measInfo'),badge=$('#badge');
   const k=mmPerPx();
-  if(!frame||!lines.meas||!k){big.textContent='— мм';v.textContent=k?'нет замера':'нет калибровки';v.className='';info.textContent='';return}
+  if(frame){badge.style.display='block';badge.classList.toggle('warn',!k);badge.textContent=modeName(srcType)+' · '+(k?('1 px = '+(k*1000).toFixed(2)+' '+t('unitUm')):t('noCalBadge'))}else badge.style.display='none';
+  if(!frame||!lines.meas||!k){big.textContent='— '+t('unitMm');v.textContent=k?t('vNone'):t('vNoCal');v.className='';info.textContent='';return}
   const c=sget('tm_cal_'+srcType);let warn='';
-  if(c&&Math.abs(c.aspect-fw/fh)/c.aspect>0.02)warn=' Формат кадра отличается от калибровочного: перекалибруйте.';
+  if(c&&Math.abs(c.aspect-fw/fh)/c.aspect>0.02)warn=t('miAspect');
   const mm=len(lines.meas)*k,lo=parseFloat($('#tolMin').value),hi=parseFloat($('#tolMax').value);
-  big.textContent=mm.toFixed(3)+' мм';
-  let cls='',txt='';if(lo<=hi){if(mm<lo){cls='bad';txt='Тоньше допуска'}else if(mm>hi){cls='bad';txt='Толще допуска'}else{cls='ok';txt='В допуске'}}else txt='Проверьте допуск';
+  big.textContent=mm.toFixed(3)+' '+t('unitMm');
+  let cls='',txt='';if(lo<=hi){const s=statusOf(mm,lo,hi);if(s==='ok'){cls='ok';txt=t('vOk')}else{cls='bad';txt=t(s==='thin'?'vThin':'vThick')}}else txt=t('vTol');
   v.textContent=txt;v.className=cls;
-  info.textContent='1 px = '+(k*1000).toFixed(2)+' мкм (сдвиг края на 1 px меняет результат на эту величину).'+warn;
+  info.textContent=t('miPx',(k*1000).toFixed(2))+warn;
 }
 ['tolMin','tolMax'].forEach(id=>$('#'+id).addEventListener('input',()=>{sset('tm_tol',[$('#tolMin').value,$('#tolMax').value]);refresh()}));
-{const t=sget('tm_tol');if(t){$('#tolMin').value=t[0];$('#tolMax').value=t[1]}}
+{const tl=sget('tm_tol');if(tl){$('#tolMin').value=tl[0];$('#tolMax').value=tl[1]}}
 
-function currentResult(){const k=mmPerPx();if(!frame||!lines.meas||!k)return null;const mm=len(lines.meas)*k,lo=parseFloat($('#tolMin').value),hi=parseFloat($('#tolMax').value);return{mm,status:mm<lo?'тоньше':mm>hi?'толще':'в допуске',lo,hi}}
+function currentResult(){const k=mmPerPx();if(!frame||!lines.meas||!k)return null;const mm=len(lines.meas)*k,lo=parseFloat($('#tolMin').value),hi=parseFloat($('#tolMax').value);return{mm,status:statusOf(mm,lo,hi),lo,hi}}
 $('#bSave').addEventListener('click',()=>{
-  const r=currentResult();if(!r){toast('Нет замера: нужна калибровка и снимок.');return}
+  const r=currentResult();if(!r){toast(t('tNoMeas'));return}
   const log=sget('tm_log')||[];log.push({t:Date.now(),id:$('#sid').value.trim(),mm:+r.mm.toFixed(4),st:r.status,src:srcType});sset('tm_log',log);
-  toast('Записано: '+r.mm.toFixed(3)+' мм ('+r.status+').');
+  toast(t('tSaved',r.mm.toFixed(3),stText(r.status)));
 });
 
 $('#bPng').addEventListener('click',()=>{
-  const r=currentResult();if(!r){toast('Нет замера.');return}
+  const r=currentResult();if(!r){toast(t('tNoMeas'));return}
   const w=Math.min(fw,2400),k=w/fw,h=Math.round(fh*k),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');
   x.drawImage(frame,0,0,w,h);
   drawLineOn(x,lines.meas,'#ffd400',p=>({x:p.x*k,y:p.y*k}),Math.max(14,w/80),0);
   const fs=Math.max(18,Math.round(w/38));x.font='700 '+fs+'px -apple-system,sans-serif';
-  const s=(($('#sid').value.trim()?('№'+$('#sid').value.trim()+'  '):'')+r.mm.toFixed(3)+' мм  ('+r.status+', допуск '+r.lo+'–'+r.hi+')  '+new Date().toLocaleString());
+  const sid=$('#sid').value.trim();
+  const s=(sid?('#'+sid+'  '):'')+r.mm.toFixed(3)+' '+t('unitMm')+'  ('+stText(r.status)+', '+t('tolLabel')+' '+r.lo+'–'+r.hi+')  '+new Date().toLocaleString(lang);
   x.fillStyle='rgba(0,0,0,.65)';x.fillRect(0,h-fs*1.9,w,fs*1.9);x.fillStyle='#fff';x.fillText(s,fs*.6,h-fs*.6);
   c.toBlob(async b=>{
-    if(!b){toast('Не удалось создать изображение.');return}
+    if(!b){toast(t('tPngFail'));return}
     try{const f=new File([b],'membrane.png',{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){}
     const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download='membrane.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);
-    toast('Если файл не скачался, сделайте скриншот экрана замера.',5000);
+    toast(t('tPngFallback'),5000);
   },'image/png');
 });
 
 /* ---------- log ---------- */
+function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function renderLog(){
   const log=sget('tm_log')||[];const box=$('#logBox');
-  if(!log.length){box.innerHTML='<p class="hint">Пока нет записей.</p>';return}
-  let h='<table><tr><th>Время</th><th>№</th><th>мм</th><th>Итог</th></tr>';
-  log.slice().reverse().forEach(e=>{const d=new Date(e.t);h+='<tr><td>'+d.toLocaleDateString()+' '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'</td><td>'+esc(e.id)+'</td><td>'+e.mm.toFixed(3)+'</td><td class="'+(e.st==='в допуске'?'g':'r')+'">'+e.st+'</td></tr>'});
+  if(!log.length){box.innerHTML='<p class="hint">'+esc(t('logEmpty'))+'</p>';return}
+  let h='<table><tr><th>'+esc(t('thTime'))+'</th><th>'+esc(t('thId'))+'</th><th>'+esc(t('thMm'))+'</th><th>'+esc(t('thRes'))+'</th></tr>';
+  log.slice().reverse().forEach(e=>{const d=new Date(e.t);h+='<tr><td>'+d.toLocaleDateString(lang)+' '+d.toLocaleTimeString(lang,{hour:'2-digit',minute:'2-digit'})+'</td><td>'+esc(e.id)+'</td><td>'+e.mm.toFixed(3)+'</td><td class="'+(stCode(e.st)==='ok'?'g':'r')+'">'+esc(stText(e.st))+'</td></tr>'});
   box.innerHTML=h+'</table>';
 }
-function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 $('#bCopy').addEventListener('click',async()=>{
-  const log=sget('tm_log')||[];if(!log.length){toast('Журнал пуст.');return}
-  const csv='Дата,Образец,Толщина мм,Итог,Источник\n'+log.map(e=>[new Date(e.t).toISOString().replace('T',' ').slice(0,19),'"'+String(e.id).replace(/"/g,'""')+'"',e.mm,e.st,e.src].join(',')).join('\n');
-  try{await navigator.clipboard.writeText(csv);toast('CSV скопирован.')}catch(e){toast('Не удалось скопировать. Выделите таблицу вручную.')}
+  const log=sget('tm_log')||[];if(!log.length){toast(t('tLogEmpty'));return}
+  const csv=t('csvHead')+'\n'+log.map(e=>[new Date(e.t).toISOString().replace('T',' ').slice(0,19),'"'+String(e.id).replace(/"/g,'""')+'"',e.mm,stText(e.st),e.src].join(',')).join('\n');
+  try{await navigator.clipboard.writeText(csv);toast(t('tCsv'))}catch(e){toast(t('tCopyFail'))}
 });
-let clearArm=0;
 $('#bClear').addEventListener('click',e=>{
-  if(Date.now()-clearArm<3500){sset('tm_log',[]);renderLog();e.target.textContent='Очистить';clearArm=0;return}
-  clearArm=Date.now();e.target.textContent='Точно очистить?';setTimeout(()=>{if(Date.now()-clearArm>=3400)e.target.textContent='Очистить'},3600);
+  if(Date.now()-clearArm<3500){sset('tm_log',[]);renderLog();e.target.textContent=t('bClear');clearArm=0;return}
+  clearArm=Date.now();e.target.textContent=t('bClearSure');setTimeout(()=>{if(Date.now()-clearArm>=3400){e.target.textContent=t('bClear')}},3600);
 });
 
 window.addEventListener('resize',resize);
 new ResizeObserver(resize).observe(stage);
-resize();setTab('snap');
+applyLang();resize();setTab('snap');
 })();
 </script>
 </body>
